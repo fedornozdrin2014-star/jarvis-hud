@@ -76,28 +76,26 @@
       try {
         if (!navigator.xr) { log.textContent = 'Ошибка: WebXR не поддерживается'; return; }
         log.textContent = 'Запуск смешанной реальности...';
-        const session = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: ['hand-tracking', 'layers'] });
+        const session = await navigator.xr.requestSession('immersive-ar', {
+          requiredFeatures: ['layers'],
+          optionalFeatures: ['hand-tracking']
+        });
         const canvas = document.createElement('canvas');
         const gl = canvas.getContext('webgl', { xrCompatible: true });
         await gl.makeXRCompatible();
-        session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl) });
-        const refSpace = await session.requestReferenceSpace('local');
 
-        // Создаём голографическую панель прямо перед глазами (WebXR Quad Layer)
+        const viewerSpace = await session.requestReferenceSpace('viewer');
         const layerBinding = new XRWebGLBinding(session, gl);
-        let quadLayer = null;
-        if (layerBinding.createQuadLayer) {
-          quadLayer = layerBinding.createQuadLayer({
-            space: refSpace,
-            viewPixelWidth: 1024,
-            viewPixelHeight: 512,
-            layout: 'mono',
-            width: 1.4,
-            height: 0.7,
-            transform: new XRRigidTransform({ x: 0, y: 0, z: -1.1 })
-          });
-          session.updateRenderState({ layers: [quadLayer] });
-        }
+        const quadLayer = layerBinding.createQuadLayer({
+          space: viewerSpace,
+          viewPixelWidth: 1024,
+          viewPixelHeight: 512,
+          layout: 'mono',
+          width: 1.3,
+          height: 0.65,
+          transform: new XRRigidTransform({ x: 0, y: 0, z: -1.1 })
+        });
+        session.updateRenderState({ layers: [quadLayer] });
 
         const host = 'http://' + '127.0.0.1:5000';
         session.addEventListener('selectstart', (e) => {
@@ -123,12 +121,10 @@
 
         function onFrame(t, frame) {
           session.requestAnimationFrame(onFrame);
-          if (quadLayer) {
-            const subImg = layerBinding.getSubImage(quadLayer, frame);
-            const hudCanvas = drawHud(zoomLevel, fanOpen, liveTex);
-            gl.bindTexture(gl.TEXTURE_2D, subImg.colorTexture);
-            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, hudCanvas);
-          }
+          const subImg = layerBinding.getSubImage(quadLayer, frame);
+          const hudCanvas = drawHud(zoomLevel, fanOpen, liveTex);
+          gl.bindTexture(gl.TEXTURE_2D, subImg.colorTexture);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, hudCanvas);
         }
         session.requestAnimationFrame(onFrame);
         btn.style.display = 'none';
