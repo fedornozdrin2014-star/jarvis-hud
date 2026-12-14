@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>J.A.R.V.I.S. TACTICAL HUD</title>
+  <style>
+    body { margin: 0; background: #000; color: #00f3ff; font-family: monospace; overflow: hidden; display: flex; align-items: center; justify-content: center; height: 100vh; }
+    #btn { padding: 22px 44px; font-size: 22px; font-weight: bold; background: rgba(0,243,255,0.15); border: 2px solid #00f3ff; color: #00f3ff; border-radius: 10px; cursor: pointer; box-shadow: 0 0 25px #00f3ff; }
+  </style>
+  <script src="https://cloudflare.com"></script>
+</head>
+<body>
+  <button id="btn">ЗАПУСТИТЬ ВИЗОР И ВЕЕР ГОЛОГРАММ</button>
+  <script>
+    let scene, camera, renderer, hudRoot, aimRing, zoomScreen, rightFan, topFan;
+    let zoomLevel = 1.0, fanOpen = true;
+
+    function makePanel(title, l1, l2, color = '#00f3ff') {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = 'rgba(0, 18, 36, 0.78)'; ctx.fillRect(6, 6, 500, 244);
+      ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.strokeRect(6, 6, 500, 244);
+      ctx.fillStyle = color; ctx.font = 'bold 28px monospace'; ctx.fillText(title, 24, 52);
+      ctx.fillStyle = '#ffffff'; ctx.font = '22px monospace'; ctx.fillText(l1, 24, 115); ctx.fillText(l2, 24, 165);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function init() {
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 20);
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.xr.enabled = true;
+      document.body.appendChild(renderer.domElement);
+
+      hudRoot = new THREE.Group();
+      hudRoot.position.set(0, 0, -1.15);
+
+      aimRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.14, 0.155, 64, 1, 0, Math.PI * 1.65),
+        new THREE.MeshBasicMaterial({ color: 0x00f3ff, side: THREE.DoubleSide })
+      );
+      hudRoot.add(aimRing);
+
+      zoomScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.48, 0.28),
+        new THREE.MeshBasicMaterial({ map: makePanel('OPTICAL ZOOM: 1.0x', 'Ожидание потока...', 'Щипок правой: Зум'), transparent: true })
+      );
+      zoomScreen.position.set(-0.46, 0.04, 0.08);
+      zoomScreen.rotation.y = 0.35;
+      hudRoot.add(zoomScreen);
+
+      rightFan = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.44, 0.24),
+        new THREE.MeshBasicMaterial({ map: makePanel('TARGET SCANNER', 'Режим: Слежение', 'Щипок левой: Веер HUD'), transparent: true })
+      );
+      rightFan.position.set(0.45, 0.04, 0.08);
+      rightFan.rotation.y = -0.35;
+      hudRoot.add(rightFan);
+
+      topFan = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.42, 0.14),
+        new THREE.MeshBasicMaterial({ map: makePanel('J.A.R.V.I.S. MARK VII', 'ЛОКАЛЬНЫЙ КОНТУР АКТИВЕН', ''), transparent: true })
+      );
+      topFan.position.set(0, 0.30, 0.05);
+      topFan.rotation.x = 0.2;
+      hudRoot.add(topFan);
+
+      camera.add(hudRoot);
+      scene.add(camera);
+
+      const host = 'http://' + '127.0.0.1:5000';
+
+      const c0 = renderer.xr.getController(0);
+      c0.addEventListener('selectstart', () => {
+        zoomLevel = zoomLevel >= 3.0 ? 1.0 : zoomLevel + 1.0;
+        fetch(host + '/set_zoom?z=' + zoomLevel).catch(()=>{});
+        aimRing.material.color.setHex(zoomLevel > 1.0 ? 0xff9900 : 0x00f3ff);
+        rightFan.material.map = makePanel('TARGET SCANNER', 'ЗУМ: ' + zoomLevel.toFixed(1) + 'x', zoomLevel > 1.0 ? 'ПРИБЛИЖЕНИЕ АКТИВНО' : 'ОБЫЧНЫЙ ОБЗОР', zoomLevel > 1.0 ? '#ff9900' : '#00f3ff');
+      });
+
+      const c1 = renderer.xr.getController(1);
+      c1.addEventListener('selectstart', () => {
+        fanOpen = !fanOpen;
+        zoomScreen.visible = fanOpen;
+        rightFan.visible = fanOpen;
+        topFan.visible = fanOpen;
+      });
+      scene.add(c0, c1);
+
+      setInterval(async () => {
+        if (!fanOpen) return;
+        try {
+          const r = await fetch(host + '/scan');
+          const d = await r.json();
+          if (d.image) {
+            const img = new Image();
+            img.onload = () => {
+              const tex = new THREE.Texture(img);
+              tex.needsUpdate = true;
+              zoomScreen.material.map = tex;
+              zoomScreen.material.needsUpdate = true;
+            };
+            img.src = 'data:image/jpeg;base64,' + d.image;
+          }
+        } catch (e) {}
+      }, 500);
+
+      document.getElementById('btn').addEventListener('click', async () => {
+        const s = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: ['hand-tracking'] });
+        renderer.xr.setSession(s);
+        document.getElementById('btn').style.display = 'none';
+      });
+
+      renderer.setAnimationLoop(() => {
+        aimRing.rotation.z += 0.01 * zoomLevel;
+        renderer.render(scene, camera);
+      });
+    }
+    init();
+  </script>
+</body>
+</html>
