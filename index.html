@@ -7,7 +7,11 @@
     body { margin: 0; background: #000; color: #00f3ff; font-family: monospace; overflow: hidden; display: flex; align-items: center; justify-content: center; height: 100vh; }
     #btn { padding: 22px 44px; font-size: 22px; font-weight: bold; background: rgba(0,243,255,0.15); border: 2px solid #00f3ff; color: #00f3ff; border-radius: 10px; cursor: pointer; box-shadow: 0 0 25px #00f3ff; }
   </style>
-  <script src="https://cloudflare.com"></script>
+  <script>
+    const s = document.createElement('script');
+    s.src = 'https://' + 'https://cloudflare.com' + '/ajax/libs/three.js/r128/three.min.js';
+    document.head.appendChild(s);
+  </script>
 </head>
 <body>
   <button id="btn">ЗАПУСТИТЬ ВИЗОР И ВЕЕР ГОЛОГРАММ</button>
@@ -69,7 +73,7 @@
       camera.add(hudRoot);
       scene.add(camera);
 
-      const host = 'http://' + '127.0.0.1:5000';
+      const host = 'http://' + '127.0.0.1' + ':5000';
 
       const c0 = renderer.xr.getController(0);
       c0.addEventListener('selectstart', () => {
@@ -107,6 +111,8 @@
       }, 500);
 
       document.getElementById('btn').addEventListener('click', async () => {
+        if (typeof THREE === 'undefined') { alert('Библиотека ещё грузится, нажмите ещё раз через 2 секунды'); return; }
+        if (!scene) init();
         const s = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: ['hand-tracking'] });
         renderer.xr.setSession(s);
         document.getElementById('btn').style.display = 'none';
@@ -117,7 +123,8 @@
         renderer.render(scene, camera);
       });
     }
-    init();
+
+    window.addEventListener('load', () => { if (typeof THREE !== 'undefined') init(); });
   </script>
 </body>
 </html>
